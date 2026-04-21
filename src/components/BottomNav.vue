@@ -2,10 +2,10 @@
   <div class="bottom-nav">
     <div
       v-for="tab in tabs"
-      :key="tab.id"
+      :key="tab.path"
       class="nav-tab"
-      :class="{ active: current === tab.id }"
-      @click="emit('change', tab.id)"
+      :class="{ active: current === tab.path }"
+      @click="emit('change', tab.path)"
     >
       <component :is="tab.icon" :size="22" />
       <span>{{ tab.label }}</span>
@@ -17,10 +17,10 @@
 import { Sparkles, Package, Plane, User } from 'lucide-vue-next'
 
 const tabs = [
-  { id: 'match', label: 'Match', icon: Sparkles },
-  { id: 'pack',  label: 'Pack',  icon: Package },
-  { id: 'trip',  label: 'Trip',  icon: Plane },
-  { id: 'profile', label: 'You', icon: User },
+  { path: '/match',   label: 'Match',  icon: Sparkles },
+  { path: '/pack',    label: 'Pack',   icon: Package },
+  { path: '/trip/new',label: 'Trip',   icon: Plane },
+  { path: '/profile', label: 'You',    icon: User },
 ]
 
 defineProps({ current: String })
@@ -32,7 +32,7 @@ const emit = defineEmits(['change'])
   display: flex;
   justify-content: space-around;
   padding: 10px 12px 24px;
-  background: rgba(251,247,246,0.86);
+  background: rgba(251,247,246,0.9);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--line-subtle);
@@ -49,9 +49,5 @@ const emit = defineEmits(['change'])
   transition: color 160ms;
 }
 .nav-tab.active { color: var(--accent); }
-.nav-tab span {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-}
+.nav-tab span { font-size: 10px; font-weight: 600; letter-spacing: -0.005em; }
 </style>

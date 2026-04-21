@@ -1,61 +1,97 @@
 <template>
   <div class="match-screen">
-    <TopBar subtitle="Tun → Cdg · Fri" title="On your route">
+    <TopBar :subtitle="tripLabel" title="On your route">
       <template #leading>
-        <button class="icon-btn"><Settings :size="22" color="var(--ink-2)"/></button>
+        <button class="icon-btn" @click="router.push('/trip/new')">
+          <Settings :size="22" color="var(--ink-2)"/>
+        </button>
       </template>
       <template #trailing>
-        <button class="icon-btn"><Search :size="22" color="var(--ink-2)"/></button>
+        <div class="accepted-badge" v-if="trip.acceptedParcels.length">
+          {{ trip.acceptedParcels.length }}
+        </div>
       </template>
     </TopBar>
 
-    <div class="deck-area">
-      <!-- next card (behind) -->
-      <div class="parcel-card" style="transform: scale(0.94); opacity: 0.7; z-index: 1;">
-        <ParcelCardInner :parcel="nextParcel"/>
-      </div>
-
-      <!-- current card (draggable) -->
-      <div
-        class="parcel-card"
-        style="z-index: 2"
-        :style="currentCardStyle"
-        @pointerdown="onPointerDown"
-        @pointermove="onPointerMove"
-        @pointerup="onPointerUp"
-        @pointercancel="onPointerUp"
-        ref="cardRef"
-      >
-        <ParcelCardInner :parcel="currentParcel"/>
-        <!-- stamps -->
-        <div class="stamp stamp-take" :style="{ opacity: takeOpacity }">Take it</div>
-        <div class="stamp stamp-pass" :style="{ opacity: passOpacity }">Pass</div>
-      </div>
+    <!-- empty state -->
+    <div v-if="parcels.available.length === 0" class="empty-state">
+      <div class="empty-icon">📭</div>
+      <div class="empty-title">All caught up!</div>
+      <div class="empty-sub">No more parcels on this route right now.</div>
+      <CBtn variant="ghost" @click="parcels.reset()">Refresh</CBtn>
     </div>
 
-    <!-- action buttons -->
-    <div class="action-row">
-      <button class="action-btn action-pass" @click="commit(-1)">
-        <X :size="26" stroke-width="2"/>
-      </button>
-      <button class="action-btn action-take" @click="commit(1)">
-        <Check :size="32" stroke-width="2.5"/>
-      </button>
-    </div>
+    <template v-else>
+      <div class="deck-area">
+        <!-- back card -->
+        <div class="parcel-card back-card" v-if="nextParcel">
+          <ParcelCardInner :parcel="nextParcel"/>
+        </div>
 
-    <!-- match overlay -->
-    <Transition name="match-overlay">
-      <div v-if="matched" class="overlay-backdrop" @click="matched = null">
-        <div class="match-sheet" @click.stop>
-          <div class="match-title">Match <span style="color:var(--accent)">found.</span></div>
+        <!-- front card -->
+        <div
+          class="parcel-card"
+          :style="cardStyle"
+          @pointerdown="onDown"
+          @pointermove="onMove"
+          @pointerup="onUp"
+          @pointercancel="onUp"
+          ref="cardEl"
+        >
+          <ParcelCardInner :parcel="currentParcel"/>
+          <div class="stamp stamp-take" :style="{ opacity: takeOp }">Take it</div>
+          <div class="stamp stamp-pass" :style="{ opacity: passOp }">Pass</div>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button class="btn-pass" @click="commit(-1)"><X :size="26" stroke-width="2"/></button>
+        <button class="btn-info" @click="showDetail = true"><Info :size="20" stroke-width="2"/></button>
+        <button class="btn-take" @click="commit(1)"><Check :size="30" stroke-width="2.5"/></button>
+      </div>
+    </template>
+
+    <!-- match modal -->
+    <Transition name="fade">
+      <div v-if="matched" class="overlay" @click.self="matched = null">
+        <div class="match-sheet">
+          <div class="match-emoji">🎉</div>
+          <div class="match-title">Match!</div>
           <div class="match-body">
-            {{ matched.sender }} will hand you the parcel before your flight. You'll earn
-            <strong style="color:var(--ink);font-family:var(--font-mono)">{{ matched.pay }} TND</strong>
-            on delivery.
+            <strong>{{ matched.sender }}</strong> will hand you the parcel before your flight.<br/>
+            You'll earn <span class="match-pay">{{ matched.pay }} TND</span> on delivery.
+          </div>
+          <div class="match-parcel-row">
+            <CChip>{{ matched.weight }} kg</CChip>
+            <CChip>{{ matched.dims }}</CChip>
+            <CChip v-for="t in matched.tags" :key="t" variant="accent">{{ t }}</CChip>
+          </div>
+          <div style="display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-top:4px">
+            <CBtn variant="ghost" @click="matched = null">Keep swiping</CBtn>
+            <CBtn @click="goToPack">Pack it in</CBtn>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- detail sheet -->
+    <Transition name="slide-up">
+      <div v-if="showDetail && currentParcel" class="overlay" @click.self="showDetail = false">
+        <div class="detail-sheet">
+          <div class="detail-header">
+            <div class="detail-title">{{ currentParcel.title }}</div>
+            <button class="icon-btn" @click="showDetail = false"><X :size="20"/></button>
+          </div>
+          <div class="kv-list">
+            <div class="kv"><span>Sender</span><strong>{{ currentParcel.sender }}</strong></div>
+            <div class="kv"><span>Weight</span><strong>{{ currentParcel.weight }} kg</strong></div>
+            <div class="kv"><span>Dimensions</span><strong>{{ currentParcel.dims }}</strong></div>
+            <div class="kv"><span>Category</span><strong>{{ currentParcel.category }}</strong></div>
+            <div class="kv"><span>Payout</span><strong style="color:var(--accent)">{{ currentParcel.pay }} TND</strong></div>
           </div>
           <div style="display:grid;gap:8px;grid-template-columns:1fr 1fr">
-            <CBtn variant="ghost" @click="matched = null">Keep swiping</CBtn>
-            <CBtn @click="onPackIt">Pack it in</CBtn>
+            <CBtn variant="danger" @click="commit(-1); showDetail=false">Pass</CBtn>
+            <CBtn @click="commit(1); showDetail=false">Accept</CBtn>
           </div>
         </div>
       </div>
@@ -65,177 +101,146 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { Settings, Search, X, Check } from 'lucide-vue-next'
-import TopBar from '../components/TopBar.vue'
-import CBtn from '../components/CBtn.vue'
+import { useRouter } from 'vue-router'
+import { Settings, X, Check, Info } from 'lucide-vue-next'
+import { useTripStore }   from '../stores/trip'
+import { useParcelStore } from '../stores/parcels'
+import TopBar         from '../components/TopBar.vue'
+import CBtn           from '../components/CBtn.vue'
+import CChip          from '../components/CChip.vue'
 import ParcelCardInner from '../components/ParcelCardInner.vue'
 
-const emit = defineEmits(['tab'])
+const router  = useRouter()
+const trip    = useTripStore()
+const parcels = useParcelStore()
 
-const PARCELS = [
-  { id: 1, title: 'Handmade pottery set', weight: '3.2 kg', dims: '30×20×18 cm', pay: 48, tags: ['Fragile'], sender: 'Ines K.', senderInit: 'IK', thumb: 'linear-gradient(135deg, #EADFCF 0%, #C4A478 100%)', iconColor: '#8C6E3D' },
-  { id: 2, title: 'Legal documents',      weight: '0.4 kg', dims: 'A4 envelope',  pay: 30, tags: ['Priority','Signature'], sender: 'Youssef B.', senderInit: 'YB', thumb: 'linear-gradient(135deg, #E3E8DF 0%, #9AAE98 100%)', iconColor: '#3E6B8E' },
-  { id: 3, title: 'Birthday gift box',    weight: '1.8 kg', dims: '25×25×15 cm', pay: 35, tags: ['Not urgent'], sender: 'Amira L.', senderInit: 'AL', thumb: 'linear-gradient(135deg, #F4E3D1 0%, #C47A3A 100%)', iconColor: '#C47A3A' },
-  { id: 4, title: 'Vintage book collection', weight: '4.5 kg', dims: '35×25×20 cm', pay: 52, tags: ['Heavy'], sender: 'Sami R.', senderInit: 'SR', thumb: 'linear-gradient(135deg, #FBDCDE 0%, #E5484D 100%)', iconColor: '#1F4A2E' },
-]
+const cardEl     = ref(null)
+const dragX      = ref(0)
+const isDragging = ref(false)
+const startX     = ref(0)
+const matched    = ref(null)
+const showDetail = ref(false)
+const deckIdx    = ref(0)
 
-const idx      = ref(0)
-const dragX    = ref(0)
-const isDrag   = ref(false)
-const startX   = ref(0)
-const matched  = ref(null)
-const cardRef  = ref(null)
+const available     = computed(() => parcels.available)
+const currentParcel = computed(() => available.value[deckIdx.value % Math.max(available.value.length, 1)])
+const nextParcel    = computed(() => available.value[(deckIdx.value + 1) % Math.max(available.value.length, 1)])
+const tripLabel     = computed(() => trip.current ? `${trip.current.from} → ${trip.current.to} · ${trip.current.date}` : 'Set your trip first')
 
-const currentParcel = computed(() => PARCELS[idx.value % PARCELS.length])
-const nextParcel    = computed(() => PARCELS[(idx.value + 1) % PARCELS.length])
+const cardStyle = computed(() => ({
+  transform: `translate(${dragX.value}px, ${Math.abs(dragX.value) * 0.04}px) rotate(${dragX.value * 0.05}deg)`,
+  transition: isDragging.value ? 'none' : 'transform 280ms cubic-bezier(0.34,1.3,0.64,1)',
+  cursor: isDragging.value ? 'grabbing' : 'grab',
+}))
+const takeOp = computed(() => Math.max(0, Math.min(1, dragX.value / 90)))
+const passOp = computed(() => Math.max(0, Math.min(1, -dragX.value / 90)))
 
-const currentCardStyle = computed(() => {
-  const x = dragX.value
-  const rotate = x * 0.05
-  const dy = Math.abs(x) * 0.04
-  return {
-    transform: `translate(${x}px, ${dy}px) rotate(${rotate}deg)`,
-    transition: isDrag.value ? 'none' : 'transform 280ms cubic-bezier(0.34, 1.3, 0.64, 1)',
-    boxShadow: isDrag.value ? 'var(--shadow-xl)' : 'var(--shadow-md)',
-    cursor: isDrag.value ? 'grabbing' : 'grab',
-  }
-})
-
-const takeOpacity = computed(() => Math.max(0, Math.min(1, dragX.value / 100)))
-const passOpacity = computed(() => Math.max(0, Math.min(1, -dragX.value / 100)))
-
-function onPointerDown(e) {
+function onDown(e) {
   startX.value = e.clientX
-  isDrag.value = true
-  dragX.value  = 0
-  cardRef.value?.setPointerCapture?.(e.pointerId)
+  isDragging.value = true
+  dragX.value = 0
+  cardEl.value?.setPointerCapture(e.pointerId)
 }
-function onPointerMove(e) {
-  if (!isDrag.value) return
+function onMove(e) {
+  if (!isDragging.value) return
   dragX.value = e.clientX - startX.value
 }
-function onPointerUp() {
-  if (!isDrag.value) return
-  isDrag.value = false
+function onUp() {
+  if (!isDragging.value) return
+  isDragging.value = false
   if (Math.abs(dragX.value) > 90) commit(dragX.value > 0 ? 1 : -1)
   else dragX.value = 0
 }
 
 function commit(dir) {
-  isDrag.value = false
-  dragX.value  = dir * 500
+  isDragging.value = false
+  const parcel = currentParcel.value
+  dragX.value = dir * 480
   setTimeout(() => {
-    if (dir > 0) matched.value = currentParcel.value
-    idx.value++
+    if (dir > 0) {
+      trip.acceptParcel(parcel)
+      parcels.markMatched(parcel.id)
+      matched.value = parcel
+    } else {
+      parcels.rejectParcel(parcel.id)
+    }
+    deckIdx.value++
     dragX.value = 0
-  }, 260)
+  }, 240)
 }
 
-function onPackIt() {
+function goToPack() {
   matched.value = null
-  emit('tab', 'pack')
+  router.push('/pack')
 }
 </script>
 
-
 <style scoped>
-.match-screen { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
-.icon-btn { background: none; border: none; cursor: pointer; display: flex; padding: 0; }
+.match-screen { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+.icon-btn { background:none; border:none; cursor:pointer; display:flex; padding:0; }
 
-.deck-area {
-  position: relative;
-  flex: 1;
-  margin: 0 20px 12px;
-  min-height: 0;
+.accepted-badge {
+  min-width:22px; height:22px; border-radius:999px;
+  background:var(--accent); color:#fff;
+  font-size:11px; font-weight:700;
+  display:flex; align-items:center; justify-content:center;
 }
+
+.deck-area { position:relative; flex:1; margin:0 20px 8px; min-height:0; }
 .parcel-card {
-  position: absolute;
-  inset: 0;
-  background: var(--surface);
-  border-radius: 24px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  user-select: none;
-  touch-action: none;
+  position:absolute; inset:0;
+  background:var(--surface); border-radius:24px; overflow:hidden;
+  display:flex; flex-direction:column;
+  user-select:none; touch-action:none;
+  box-shadow:var(--shadow-md);
 }
+.back-card { transform:scale(0.94); opacity:0.7; z-index:1; }
 
 .stamp {
-  position: absolute;
-  top: 24px;
-  font-family: var(--font-display);
-  font-size: 36px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  padding: 4px 12px;
-  border-radius: 8px;
-  text-transform: uppercase;
-  pointer-events: none;
+  position:absolute; top:22px;
+  font-family:var(--font-display); font-size:34px; font-weight:800;
+  letter-spacing:0.02em; text-transform:uppercase;
+  padding:4px 12px; border-radius:8px; pointer-events:none;
 }
-.stamp-take { left: 20px;  transform: rotate(-14deg); color: var(--accent); border: 4px solid var(--accent); }
-.stamp-pass { right: 20px; transform: rotate(14deg);  color: var(--danger); border: 4px solid var(--danger); }
+.stamp-take { left:18px;  transform:rotate(-14deg); color:var(--accent); border:4px solid var(--accent); }
+.stamp-pass { right:18px; transform:rotate(14deg);  color:var(--danger); border:4px solid var(--danger); }
 
-.action-row {
-  display: flex;
-  justify-content: center;
-  gap: 18px;
-  padding: 16px 0 6px;
-  flex-shrink: 0;
+.action-row { display:flex; justify-content:center; align-items:center; gap:14px; padding:12px 0 4px; flex-shrink:0; }
+.btn-pass,.btn-take,.btn-info {
+  border:0; cursor:pointer; border-radius:999px;
+  display:flex; align-items:center; justify-content:center;
+  transition:transform 80ms;
 }
-.action-btn {
-  border-radius: 999px;
-  border: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 80ms;
-}
-.action-btn:active { transform: scale(0.93); }
-.action-pass {
-  width: 56px; height: 56px;
-  border: 1.5px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--danger);
-  box-shadow: var(--shadow-sm);
-}
-.action-take {
-  width: 72px; height: 72px;
-  background: var(--accent);
-  color: #fff;
-  box-shadow: var(--shadow-accent);
-}
+.btn-pass:active,.btn-take:active,.btn-info:active { transform:scale(0.92); }
+.btn-pass { width:54px;height:54px; background:var(--surface); color:var(--danger); box-shadow:var(--shadow-sm); border:1.5px solid var(--line-strong); }
+.btn-info { width:42px;height:42px; background:var(--surface); color:var(--ink-3); box-shadow:var(--shadow-xs); border:1.5px solid var(--line); }
+.btn-take { width:70px;height:70px; background:var(--accent); color:#fff; box-shadow:var(--shadow-accent); }
 
 /* overlay */
-.overlay-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(14,26,18,0.55);
-  backdrop-filter: blur(8px);
-  z-index: 50;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
+.overlay { position:absolute;inset:0;background:rgba(14,26,18,0.55);backdrop-filter:blur(8px);z-index:50;display:flex;align-items:flex-end; }
+.match-sheet,.detail-sheet {
+  background:var(--paper); border-radius:24px 24px 0 0;
+  padding:24px 24px 32px; width:100%; display:grid; gap:14px;
 }
-.match-sheet {
-  background: var(--paper);
-  border-radius: 24px 24px 0 0;
-  padding: 28px 24px 36px;
-  width: 100%;
-  display: grid;
-  gap: 18px;
-}
-.match-title {
-  font-family: var(--font-display);
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
-  line-height: 0.95;
-  color: var(--ink);
-}
-.match-body { font-size: 14px; color: var(--ink-3); line-height: 1.5; }
+.match-emoji { font-size:40px; text-align:center; }
+.match-title { font-family:var(--font-display); font-size:36px; font-weight:800; letter-spacing:-0.02em; text-align:center; color:var(--ink); }
+.match-body { font-size:14px; color:var(--ink-3); line-height:1.55; text-align:center; }
+.match-pay { font-family:var(--font-mono); font-size:18px; font-weight:600; color:var(--accent); }
+.match-parcel-row { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+.detail-header { display:flex;align-items:center;justify-content:space-between; }
+.detail-title { font-family:var(--font-display);font-size:22px;font-weight:700;letter-spacing:-0.02em;text-transform:uppercase;color:var(--ink); }
+.kv-list { display:grid; gap:0; }
+.kv { display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-subtle);font-size:13px;color:var(--ink-3); }
+.kv:last-child { border-bottom:0; }
+.kv strong { color:var(--ink); }
 
-.match-overlay-enter-active, .match-overlay-leave-active { transition: opacity 200ms; }
-.match-overlay-enter-from, .match-overlay-leave-to { opacity: 0; }
+.empty-state { flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:40px; }
+.empty-icon { font-size:52px; }
+.empty-title { font-family:var(--font-display);font-size:26px;font-weight:700;letter-spacing:-0.02em;color:var(--ink); }
+.empty-sub { font-size:14px;color:var(--ink-3);text-align:center; }
+
+.fade-enter-active,.fade-leave-active { transition:opacity 200ms; }
+.fade-enter-from,.fade-leave-to { opacity:0; }
+.slide-up-enter-active,.slide-up-leave-active { transition:transform 240ms var(--ease-out),opacity 200ms; }
+.slide-up-enter-from,.slide-up-leave-to { transform:translateY(24px);opacity:0; }
 </style>
