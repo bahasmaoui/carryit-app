@@ -1,27 +1,25 @@
 <template>
-  <v-app>
-    <div class="app-root" :class="{ 'layout-app': isLoggedIn && !isAdmin, 'layout-admin': isAdmin, 'layout-auth': !isLoggedIn }">
+  <div class="app-shell" :class="shellClass">
 
-      <!-- Desktop sidebar (logged-in traveler only) -->
-      <AppSidebar v-if="isLoggedIn && !isAdmin && showNav" class="app-sidebar"/>
+    <!-- Desktop sidebar — traveler only, desktop only -->
+    <AppSidebar v-if="isTraveler && showNav" class="app-sidebar"/>
 
-      <!-- Main area -->
-      <div class="app-main" :class="{ 'has-sidebar': isLoggedIn && !isAdmin && showNav, 'has-bottom-nav': showBottomNav }">
-        <RouterView v-slot="{ Component }">
-          <Transition name="fade" mode="out-in">
-            <component :is="Component" :key="$route.path"/>
-          </Transition>
-        </RouterView>
-      </div>
-
-      <!-- Mobile bottom nav -->
-      <BottomNav
-        v-if="showBottomNav"
-        :current="$route.path"
-        @change="$router.push($event)"
-      />
+    <!-- Main scrollable area -->
+    <div class="app-main" :class="{ 'has-bnav': showBottomNav }">
+      <RouterView v-slot="{ Component }">
+        <Transition name="fade" mode="out-in">
+          <component :is="Component" :key="$route.path"/>
+        </Transition>
+      </RouterView>
     </div>
-  </v-app>
+
+    <!-- Mobile bottom nav — traveler only -->
+    <BottomNav
+      v-if="showBottomNav"
+      :current="$route.path"
+      @change="$router.push($event)"
+    />
+  </div>
 </template>
 
 <script setup>
@@ -34,81 +32,92 @@ import BottomNav  from './components/BottomNav.vue'
 const route = useRoute()
 const auth  = useAuthStore()
 
-const isLoggedIn = computed(() => !!auth.current)
-const isAdmin    = computed(() => auth.current?.role === 'admin')
-const noNavRoutes = ['/welcome', '/login', '/signup', '/post', '/checkout', '/success']
-const showNav     = computed(() => !noNavRoutes.includes(route.path))
-const showBottomNav = computed(() => isLoggedIn.value && !isAdmin.value && showNav.value)
+const isTraveler = computed(() => auth.isLogged && !auth.isAdmin)
+const noNavPaths = ['/welcome', '/login', '/signup', '/post', '/checkout', '/success']
+const showNav    = computed(() => !noNavPaths.includes(route.path))
+const showBottomNav = computed(() => isTraveler.value && showNav.value)
+
+const shellClass = computed(() => {
+  if (!auth.isLogged) return 'mode-auth'
+  if (auth.isAdmin)   return 'mode-admin'
+  return 'mode-app'
+})
 </script>
 
 <style>
-.app-root {
-  height: 100vh;
+/* ─── Shell ────────────────────────────────── */
+.app-shell {
+  position: fixed;
+  inset: 0;
   display: flex;
   flex-direction: column;
   background: var(--paper-2);
   overflow: hidden;
 }
 
-/* Auth layout: centered */
-.layout-auth {
+/* Auth: vertical scroll, centered column */
+.app-shell.mode-auth {
+  overflow-y: auto;
   align-items: center;
-  justify-content: center;
+}
+.app-shell.mode-auth .app-main {
+  width: 100%;
+  max-width: 480px;
+  flex: 1;
+  overflow: visible;
+  display: block;
 }
 
-/* App layout: full height stack on mobile */
-.layout-app { flex-direction: column; }
-
-/* Admin layout */
-.layout-admin { flex-direction: row; }
-
+/* Traveler app */
+.app-shell.mode-app {
+  flex-direction: column;
+}
 .app-main {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
   min-height: 0;
-  position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
   background: var(--paper);
+  position: relative;
+}
+.app-main.has-bnav {
+  /* content stops above bottom nav — nav is flex sibling, not fixed */
 }
 
-/* Leave room for bottom nav */
-.app-main.has-bottom-nav {
-  height: calc(100vh - var(--bottom-nav-h));
-  max-height: calc(100vh - var(--bottom-nav-h));
-}
-
-/* Mobile bottom nav — fixed at bottom */
-.v-application .bottom-nav-fixed {
-  position: fixed;
-  bottom: 0; left: 0; right: 0;
-  z-index: 100;
+/* Bottom nav — flex sibling, no position: fixed needed */
+.app-shell .bottom-nav-fixed {
+  flex-shrink: 0;
   height: var(--bottom-nav-h);
+  z-index: 50;
 }
 
-/* Desktop overrides */
-@media (min-width: 768px) {
-  .layout-app { flex-direction: row; }
+/* Admin — full screen, AdminDashboard handles its own layout */
+.app-shell.mode-admin {
+  overflow: hidden;
+}
+.app-shell.mode-admin .app-main {
+  flex: 1;
+  overflow: hidden;
+  background: transparent;
+}
 
+/* ─── Desktop ≥ 768px ──────────────────────── */
+@media (min-width: 768px) {
+  .app-shell.mode-app {
+    flex-direction: row;
+  }
   .app-sidebar {
     width: 240px;
-    height: 100vh;
     flex-shrink: 0;
-  }
-
-  .app-main {
-    flex: 1;
-    height: 100vh;
-    max-height: 100vh;
+    height: 100%;
     overflow-y: auto;
   }
-  .app-main.has-bottom-nav {
-    height: 100vh;
-    max-height: 100vh;
+  .app-main {
+    height: 100%;
   }
 }
 
-/* Transitions */
-.fade-enter-active, .fade-leave-active { transition: opacity 150ms; }
+/* ─── Transitions ──────────────────────────── */
+.fade-enter-active, .fade-leave-active { transition: opacity 120ms ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>

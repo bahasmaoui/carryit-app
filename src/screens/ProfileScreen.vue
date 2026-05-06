@@ -48,7 +48,7 @@
           <ArrowRight :size="20" color="var(--accent)"/>
         </div>
 
-        <CBtn variant="ghost" style="width:100%;color:var(--danger)" @click="router.push('/onboard')">
+        <CBtn variant="ghost" style="width:100%;color:var(--danger)" @click="logout">
           Log out
         </CBtn>
       </div>
@@ -94,6 +94,7 @@
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Settings, Check, Shield, ArrowRight, Plane } from 'lucide-vue-next'
+import { useAuthStore } from '../stores/auth'
 import { useUserStore } from '../stores/user'
 import { useTripStore } from '../stores/trip'
 import TopBar from '../components/TopBar.vue'
@@ -101,8 +102,14 @@ import CBtn   from '../components/CBtn.vue'
 import CChip  from '../components/CChip.vue'
 
 const router   = useRouter()
+const auth     = useAuthStore()
 const user     = useUserStore()
 const trip     = useTripStore()
+
+function logout() {
+  auth.logout()
+  router.push('/welcome')
+}
 const editing  = ref(false)
 const editName = ref(user.name)
 
