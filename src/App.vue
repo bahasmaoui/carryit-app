@@ -1,13 +1,14 @@
 <template>
   <v-app>
-    <div class="app-layout">
-      <!-- Desktop sidebar -->
-      <AppSidebar v-if="showSidebar" class="app-sidebar"/>
+    <div class="app-root" :class="{ 'layout-app': isLoggedIn && !isAdmin, 'layout-admin': isAdmin, 'layout-auth': !isLoggedIn }">
 
-      <!-- Main -->
-      <div class="app-main" :class="{ 'with-sidebar': showSidebar, 'with-bottom-nav': showBottomNav }">
+      <!-- Desktop sidebar (logged-in traveler only) -->
+      <AppSidebar v-if="isLoggedIn && !isAdmin && showNav" class="app-sidebar"/>
+
+      <!-- Main area -->
+      <div class="app-main" :class="{ 'has-sidebar': isLoggedIn && !isAdmin && showNav, 'has-bottom-nav': showBottomNav }">
         <RouterView v-slot="{ Component }">
-          <Transition name="slide" mode="out-in">
+          <Transition name="fade" mode="out-in">
             <component :is="Component" :key="$route.path"/>
           </Transition>
         </RouterView>
@@ -18,7 +19,6 @@
         v-if="showBottomNav"
         :current="$route.path"
         @change="$router.push($event)"
-        class="app-bottom-nav"
       />
     </div>
   </v-app>
@@ -27,68 +27,88 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { useAuthStore } from './stores/auth'
 import AppSidebar from './components/AppSidebar.vue'
 import BottomNav  from './components/BottomNav.vue'
 
-const route   = useRoute()
-const noNav   = ['/onboard', '/post', '/checkout', '/success']
-const showNav = computed(() => !noNav.includes(route.path))
-const showSidebar   = showNav
-const showBottomNav = showNav
+const route = useRoute()
+const auth  = useAuthStore()
+
+const isLoggedIn = computed(() => !!auth.current)
+const isAdmin    = computed(() => auth.current?.role === 'admin')
+const noNavRoutes = ['/welcome', '/login', '/signup', '/post', '/checkout', '/success']
+const showNav     = computed(() => !noNavRoutes.includes(route.path))
+const showBottomNav = computed(() => isLoggedIn.value && !isAdmin.value && showNav.value)
 </script>
 
 <style>
-*, *::before, *::after { box-sizing: border-box; }
-
-.app-layout {
+.app-root {
+  height: 100vh;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
   background: var(--paper-2);
+  overflow: hidden;
 }
 
-/* Mobile: stack vertically, bottom nav pinned */
+/* Auth layout: centered */
+.layout-auth {
+  align-items: center;
+  justify-content: center;
+}
+
+/* App layout: full height stack on mobile */
+.layout-app { flex-direction: column; }
+
+/* Admin layout */
+.layout-admin { flex-direction: row; }
+
 .app-main {
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-height: 0;
   position: relative;
+  background: var(--paper);
 }
-.app-main.with-bottom-nav { padding-bottom: 0; }
 
-.app-bottom-nav {
+/* Leave room for bottom nav */
+.app-main.has-bottom-nav {
+  height: calc(100vh - var(--bottom-nav-h));
+  max-height: calc(100vh - var(--bottom-nav-h));
+}
+
+/* Mobile bottom nav — fixed at bottom */
+.v-application .bottom-nav-fixed {
   position: fixed;
   bottom: 0; left: 0; right: 0;
   z-index: 100;
+  height: var(--bottom-nav-h);
 }
 
-/* Desktop: sidebar on left, content fills right */
+/* Desktop overrides */
 @media (min-width: 768px) {
-  .app-layout { flex-direction: row; min-height: 100vh; }
+  .layout-app { flex-direction: row; }
 
   .app-sidebar {
     width: 240px;
-    min-height: 100vh;
-    position: fixed;
-    top: 0; left: 0;
-    z-index: 50;
+    height: 100vh;
     flex-shrink: 0;
   }
 
   .app-main {
-    margin-left: 240px;
-    overflow-y: auto;
+    flex: 1;
     height: 100vh;
-    align-items: stretch;
+    max-height: 100vh;
+    overflow-y: auto;
   }
-  .app-main.with-bottom-nav { padding-bottom: 0; }
-
-  .app-bottom-nav { display: none !important; }
+  .app-main.has-bottom-nav {
+    height: 100vh;
+    max-height: 100vh;
+  }
 }
 
-/* Page transitions */
-.slide-enter-active, .slide-leave-active { transition: all 180ms var(--ease-out); }
-.slide-enter-from { opacity: 0; transform: translateX(16px); }
-.slide-leave-to   { opacity: 0; transform: translateX(-16px); }
+/* Transitions */
+.fade-enter-active, .fade-leave-active { transition: opacity 150ms; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
 </style>
